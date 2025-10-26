@@ -4,9 +4,7 @@
 require_once 'admin_header.php'; 
 require_once '../includes/db_connect.php';
 
-// --- PHP Section ---
-
-// 1. ดึงข้อมูลหมวดหมู่ (Categories) มาเพื่อใช้ใน Dropdown
+// 1. ดึงข้อมูลหมวดหมู่ (Categories) มาเพื่อใช้ใน Dropdown (เหมือนเดิม)
 $categories = [];
 $sql_categories = "SELECT * FROM categories ORDER BY name ASC";
 $result_categories = mysqli_query($conn, $sql_categories);
@@ -23,51 +21,41 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     $price = mysqli_real_escape_string($conn, $_POST['price']);
     $category_id = intval($_POST['category_id']);
     
-    // --- ส่วนจัดการการอัปโหลดไฟล์รูปภาพ ---
-    // --- ส่วนจัดการการอัปโหลดไฟล์รูปภาพ (เวอร์ชันใหม่) ---
-    $image_name = 'test_pic.jpg'; // 1. ตั้งค่า Default ไว้ก่อนเลย
-
-    // 2. ตรวจสอบว่ามีการอัปโหลดไฟล์เข้ามาจริงหรือไม่ (ไม่ใช่แค่ฟอร์มว่างๆ)
+    // --- [เพิ่มใหม่] รับค่าช่องทางการขาย ---
+    $sales_method = mysqli_real_escape_string($conn, $_POST['sales_method']);
+    
+    // --- ส่วนจัดการรูปภาพ (เหมือนเดิม) ---
+    $image_name = 'test_pic.jpg'; 
     if (isset($_FILES['product_image']) && $_FILES['product_image']['error'] == 0 && !empty($_FILES['product_image']['tmp_name'])) {
-
         $allowed_types = ['image/jpeg', 'image/png', 'image/gif'];
         $file_type = $_FILES['product_image']['type'];
-
         if (in_array($file_type, $allowed_types)) {
-            // สร้างชื่อไฟล์ใหม่ที่ไม่ซ้ำกับใคร
             $image_extension = pathinfo($_FILES['product_image']['name'], PATHINFO_EXTENSION);
-            // 3. ถ้าอัปโหลดสำเร็จ จะเขียนทับค่า $image_name ด้วยชื่อไฟล์ใหม่
             $image_name = time() . '_' . uniqid() . '.' . $image_extension; 
-
             $target_path = '../uploads/' . $image_name;
-
             if (!move_uploaded_file($_FILES['product_image']['tmp_name'], $target_path)) {
                 $error = "เกิดข้อผิดพลาดในการอัปโหลดไฟล์";
-                $image_name = 'test_pic.jpg'; // หากย้ายไฟล์ไม่สำเร็จ ให้กลับไปใช้รูป default
+                $image_name = 'test_pic.jpg'; 
             }
         } else {
             $error = "อนุญาตเฉพาะไฟล์รูปภาพนามสกุล JPG, PNG, GIF เท่านั้น";
         }
-}
-// 4. ถ้าไม่มีการอัปโหลดไฟล์เข้ามาเลย $image_name จะยังคงเป็น 'test_pic.jpg' ตามค่าเริ่มต้น
+    }
 
-    // 3. ตรวจสอบข้อมูลอื่นๆ และบันทึกลงฐานข้อมูล (ถ้าไม่มี error จากการอัปโหลด)
-    if (empty($name) || empty($price) || empty($category_id)) {
-        $error = "กรุณากรอกข้อมูลที่จำเป็นให้ครบ (ชื่อ, ราคา, หมวดหมู่)";
+    // 3. ตรวจสอบข้อมูลอื่นๆ
+    if (empty($name) || empty($price) || empty($category_id) || empty($sales_method)) { // <-- [เพิ่ม] ตรวจสอบ sales_method
+        $error = "กรุณากรอกข้อมูลที่จำเป็นให้ครบ (ชื่อ, ราคา, หมวดหมู่, ช่องทางการขาย)";
     } elseif (!isset($error)) {
         
-        // กำหนดสถานะสินค้าตาม Role ของผู้ใช้
-        // ถ้าเป็น Admin ให้ 'approved' ทันที, ถ้าเป็น Seller ให้เป็น 'pending'
         $status = ($_SESSION['role'] == 'admin') ? 'approved' : 'pending';
-        
         $user_id = $_SESSION['user_id'];
         
-        // เตรียมคำสั่ง SQL
-        $sql_insert = "INSERT INTO products (name, description, price, image, category_id, user_id, status) VALUES ('$name', '$description', '$price', '$image_name', '$category_id', '$user_id', '$status')";
+        // --- [แก้ไข] อัปเดตคำสั่ง SQL INSERT ---
+        // เพิ่ม `sales_method` เข้าไปในรายการ
+        $sql_insert = "INSERT INTO products (name, description, price, image, category_id, user_id, status, sales_method) 
+                       VALUES ('$name', '$description', '$price', '$image_name', '$category_id', '$user_id', '$status', '$sales_method')";
         
-        // รันคำสั่ง SQL
         if (mysqli_query($conn, $sql_insert)) {
-            // ถ้าสำเร็จ ให้สร้าง session message และ redirect ไปหน้าจัดการสินค้า
             $_SESSION['message'] = "เพิ่มสินค้าเรียบร้อยแล้ว";
             header("location: manage_products.php");
             exit();
@@ -79,7 +67,6 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 ?>
 
 <title>เพิ่มสินค้าใหม่ - ระบบจัดการร้านค้า</title>
-
 <h1>เพิ่มสินค้าใหม่</h1>
 
 <?php if (!empty($error)): ?>
@@ -118,13 +105,23 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 </div>
             </div>
 
-            <div class="mb-3">
-                <label for="product_image" class="form-label">รูปภาพสินค้า</label>
-                <input class="form-control" type="file" id="product_image" name="product_image">
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label for="product_image" class="form-label">รูปภาพสินค้า</label>
+                    <input class="form-control" type="file" id="product_image" name="product_image">
+                </div>
+
+                <div class="col-md-6 mb-3">
+                    <label for="sales_method" class="form-label">ช่องทางการขาย</label>
+                    <select class="form-select" id="sales_method" name="sales_method" required>
+                        <option value="ship_only" selected>จัดส่งเท่านั้น</option>
+                        <option value="appoint_only">นัดรับเท่านั้น</option>
+                        <option value="ship_and_appoint">ได้ทั้งจัดส่งและนัดรับ</option>
+                    </select>
+                </div>
             </div>
 
             <hr>
-
             <button type="submit" class="btn btn-primary">บันทึกสินค้า</button>
             <a href="manage_products.php" class="btn btn-secondary">ยกเลิก</a>
         </form>

@@ -4,14 +4,13 @@
 require_once 'admin_header.php';
 require_once '../includes/db_connect.php';
 
-// 1. ตรวจสอบว่ามี id ส่งมาใน URL หรือไม่
+// ... (ส่วนดึงข้อมูลสินค้าเดิมและการตรวจสอบสิทธิ์ เหมือนเดิม) ...
 if (!isset($_GET['id']) || !is_numeric($_GET['id'])) {
     header("location: manage_products.php");
     exit();
 }
 $product_id = intval($_GET['id']);
 
-// 2. ดึงข้อมูลสินค้าเดิมจาก ID ที่ได้รับ
 $sql_product = "SELECT * FROM products WHERE id = ?";
 $stmt = mysqli_prepare($conn, $sql_product);
 mysqli_stmt_bind_param($stmt, "i", $product_id);
@@ -19,22 +18,17 @@ mysqli_stmt_execute($stmt);
 $result_product = mysqli_stmt_get_result($stmt);
 $product = mysqli_fetch_assoc($result_product);
 
-// ถ้าไม่พบสินค้า ให้ส่งกลับไปหน้าจัดการ
 if (!$product) {
     header("location: manage_products.php");
     exit();
 }
-
-// --- Security Check: ตรวจสอบสิทธิ์การแก้ไข ---
-// Admin แก้ไขได้ทุกชิ้น, Seller แก้ไขได้เฉพาะของตัวเอง
 if ($_SESSION['role'] !== 'admin' && $product['user_id'] != $_SESSION['user_id']) {
     $_SESSION['error'] = "คุณไม่มีสิทธิ์แก้ไขสินค้านี้";
     header("location: manage_products.php");
     exit();
 }
 
-
-// 3. ดึงข้อมูลหมวดหมู่มาสำหรับ dropdown (เหมือนหน้า add_product)
+// ... (ส่วนดึงข้อมูลหมวดหมู่ เหมือนเดิม) ...
 $categories = [];
 $sql_categories = "SELECT * FROM categories ORDER BY name ASC";
 $result_categories = mysqli_query($conn, $sql_categories);
@@ -50,29 +44,30 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     $description = mysqli_real_escape_string($conn, $_POST['description']);
     $price = mysqli_real_escape_string($conn, $_POST['price']);
     $category_id = intval($_POST['category_id']);
-    $current_image = $product['image']; // เก็บชื่อรูปภาพปัจจุบันไว้
+    
+    // --- [เพิ่มใหม่] รับค่าช่องทางการขาย ---
+    $sales_method = mysqli_real_escape_string($conn, $_POST['sales_method']);
+    
+    $current_image = $product['image']; 
 
-    // --- ส่วนจัดการการอัปโหลดไฟล์รูปภาพใหม่ (ถ้ามี) ---
-    if (isset($_FILES['product_image']) && $_FILES['product_image']['error'] == 0) {
-        // (โค้ดส่วนนี้เหมือนกับใน add_product.php)
-        // ... (ลบรูปเก่า, อัปโหลดรูปใหม่, ได้ $image_name ใหม่) ...
+    // ... (ส่วนจัดการอัปโหลดไฟล์รูปภาพ เหมือนเดิม) ...
+    if (isset($_FILES['product_image']) && $_FILES['product_image']['error'] == 0 && !empty($_FILES['product_image']['tmp_name'])) {
         $image_name = time() . '_' . uniqid() . '.' . pathinfo($_FILES['product_image']['name'], PATHINFO_EXTENSION);
         $target_path = '../uploads/' . $image_name;
         if (move_uploaded_file($_FILES['product_image']['tmp_name'], $target_path)) {
-            // ถ้าอัปโหลดรูปใหม่สำเร็จ ให้ลบรูปเก่าทิ้ง
-            if (!empty($current_image) && file_exists('../uploads/' . $current_image)) {
+            if (!empty($current_image) && file_exists('../uploads/' . $current_image) && $current_image != 'test_pic.jpg') {
                 unlink('../uploads/' . $current_image);
             }
         }
     } else {
-        // ถ้าไม่มีการอัปโหลดรูปใหม่ ให้ใช้ชื่อรูปเดิม
         $image_name = $current_image;
     }
 
     // 5. อัปเดตข้อมูลลงฐานข้อมูล
-    $sql_update = "UPDATE products SET name=?, description=?, price=?, category_id=?, image=? WHERE id=?";
+    // --- [แก้ไข] อัปเดตคำสั่ง SQL UPDATE ---
+    $sql_update = "UPDATE products SET name=?, description=?, price=?, category_id=?, image=?, sales_method=? WHERE id=?";
     $stmt_update = mysqli_prepare($conn, $sql_update);
-    mysqli_stmt_bind_param($stmt_update, "ssdisi", $name, $description, $price, $category_id, $image_name, $product_id);
+    mysqli_stmt_bind_param($stmt_update, "ssdsisi", $name, $description, $price, $category_id, $image_name, $sales_method, $product_id); // <-- [แก้ไข] เพิ่ม 's' สำหรับ sales_method
 
     if (mysqli_stmt_execute($stmt_update)) {
         $_SESSION['message'] = "แก้ไขข้อมูลสินค้าเรียบร้อยแล้ว";
@@ -85,7 +80,6 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 ?>
 
 <title>แก้ไขสินค้า: <?php echo htmlspecialchars($product['name']); ?></title>
-
 <h1>แก้ไขสินค้า</h1>
 
 <?php if (!empty($error)): ?>
@@ -123,22 +117,31 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 </div>
             </div>
 
-            <div class="mb-3">
-                <label class="form-label">รูปภาพปัจจุบัน</label><br>
-                <img src="../uploads/<?php echo htmlspecialchars($product['image']); ?>" width="150" class="img-thumbnail mb-2">
-                <br>
-                <label for="product_image" class="form-label">เปลี่ยนรูปภาพ (ไม่ต้องเลือกถ้าไม่ต้องการเปลี่ยน)</label>
-                <input class="form-control" type="file" id="product_image" name="product_image">
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">รูปภาพปัจจุบัน</label><br>
+                    <img src="../uploads/<?php echo htmlspecialchars($product['image']); ?>" width="150" class="img-thumbnail mb-2">
+                    <br>
+                    <label for="product_image" class="form-label">เปลี่ยนรูปภาพ (ไม่ต้องเลือกถ้าไม่ต้องการเปลี่ยน)</label>
+                    <input class="form-control" type="file" id="product_image" name="product_image">
+                </div>
+                
+                <div class="col-md-6 mb-3">
+                    <label for="sales_method" class="form-label">ช่องทางการขาย</label>
+                    <select class="form-select" id="sales_method" name="sales_method" required>
+                        <option value="ship_only" <?php if($product['sales_method'] == 'ship_only') echo 'selected'; ?>>จัดส่งเท่านั้น</option>
+                        <option value="appoint_only" <?php if($product['sales_method'] == 'appoint_only') echo 'selected'; ?>>นัดรับเท่านั้น</option>
+                        <option value="ship_and_appoint" <?php if($product['sales_method'] == 'ship_and_appoint') echo 'selected'; ?>>ได้ทั้งจัดส่งและนัดรับ</option>
+                    </select>
+                </div>
             </div>
 
             <hr>
-
             <button type="submit" class="btn btn-primary">บันทึกการเปลี่ยนแปลง</button>
             <a href="manage_products.php" class="btn btn-secondary">ยกเลิก</a>
         </form>
     </div>
 </div>
-
 
 <?php 
 require_once 'admin_footer.php'; 

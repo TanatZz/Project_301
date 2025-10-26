@@ -28,7 +28,9 @@ if ($_SESSION["role"] !== 'admin' && $_SESSION["role"] !== 'seller') {
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <link href="../css/style.css" rel="stylesheet">
+    <link rel="icon" href="../uploads/favicon.png" type="image/png">
     <style>
+        
         /* CSS สำหรับ Sidebar */
         body {
             display: flex;
@@ -73,6 +75,10 @@ if ($_SESSION["role"] !== 'admin' && $_SESSION["role"] !== 'seller') {
                 <a class="nav-link" href="manage_products.php"><i class="bi bi-box-seam-fill"></i> จัดการสินค้า</a>
             </li>
             
+            <li class="nav-item">
+                <a class="nav-link" href="view_appointments.php"><i class="bi bi-calendar-check-fill"></i> จัดการนัดหมาย</a>
+            </li>
+
             <?php // --- เมนูเฉพาะ Admin --- ?>
             <?php if ($_SESSION['role'] == 'admin'): ?>
                 <li class="nav-item">
